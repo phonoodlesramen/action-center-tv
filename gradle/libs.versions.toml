@@ -18,7 +18,7 @@ ksp = "2.3.13"
 coil = "3.6.3"
 media3 = "1.11.1"
 # NextLib's FFmpeg decoders, built against exactly this Media3 version (G15).
-nextlib = "1.11.1-0.17.0"
+nextlib = "1.11.1-0.19.0"
 # The phone editor's QR code (Phase 2.7, G17).
 qrcodegen = "1.8.0"
 junit = "4.13.2"
