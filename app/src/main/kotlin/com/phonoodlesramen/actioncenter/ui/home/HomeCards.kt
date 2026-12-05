@@ -452,7 +452,7 @@ fun UpNextRow(
 
 private const val UP_NEXT_SLOTS = 3
 
-/** An Up Next card's quick actions (S10); [afterHide] takes focus once Remove from Up Next takes the card away. */
+/** An Up Next card's quick actions (S10); [afterHide] takes focus once Mark as watched or Remove from Up Next takes the card away. */
 internal fun upNextSheet(item: UpNextItem, actions: HomeActions, self: FocusRequester, afterHide: FocusRequester?) = QuickSheet(
     title = item.title,
     returnTo = self,
@@ -460,7 +460,7 @@ internal fun upNextSheet(item: UpNextItem, actions: HomeActions, self: FocusRequ
         SheetItem(AppIcons.Play, "Resume") { actions.play(item.id, item.title) },
         SheetItem(AppIcons.StartOver, "Start this episode over") { actions.say(NOT_YET) },
         SheetItem(AppIcons.Tv, "Go to show in Plezy") { actions.say(NOT_YET) },
-        SheetItem(AppIcons.Check, "Mark as watched") { actions.say(NOT_YET) },
+        SheetItem(AppIcons.Check, "Mark as watched", returnTo = afterHide) { actions.markWatched(item) },
         SheetItem(AppIcons.Hide, "Remove from Up Next", returnTo = afterHide) { actions.removeFromUpNext(item) },
     ),
 )

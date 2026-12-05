@@ -40,7 +40,7 @@ There's no analytics, telemetry, crash reporting or advertising. The app talks o
 
 | Service | When | What it sends |
 |---|---|---|
-| Your Plex Media Server | Always, once linked | Library sync, artwork, playback. A guide program watched to its credits is marked watched (Settings › Plex › Count guide viewing in Plex, on by default) |
+| Your Plex Media Server | Always, once linked | Library sync, artwork, playback. A guide program watched to its credits is marked watched (Settings › Plex › Count guide viewing in Plex, on by default), as is a title you mark watched from Up Next |
 | plex.tv | Sign-in, server discovery, Plex Home users | Your Plex token |
 | Plex's catalog (`discover.provider.plex.tv`, `metadata.provider.plex.tv`) | When you search | The words you search for, with your token. "Where to watch" lookups use the catalog's title IDs |
 | Open-Meteo | Every 30 minutes, for the weather | The name you type when choosing a city, then that city's coordinates |

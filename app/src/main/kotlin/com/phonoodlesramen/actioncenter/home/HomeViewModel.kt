@@ -38,9 +38,11 @@ import com.phonoodlesramen.actioncenter.lastapp.TvState
 import com.phonoodlesramen.actioncenter.nfl.NflView
 import com.phonoodlesramen.actioncenter.player.SavedSpot
 import com.phonoodlesramen.actioncenter.player.SpotStore
+import com.phonoodlesramen.actioncenter.plex.MarkOutcome
 import com.phonoodlesramen.actioncenter.plex.PlexLink
 import com.phonoodlesramen.actioncenter.plex.PlexSignIn
 import com.phonoodlesramen.actioncenter.plex.PlexSyncStatus
+import com.phonoodlesramen.actioncenter.plex.WatchedMarker
 import com.phonoodlesramen.actioncenter.plex.cache.PlexCards
 import com.phonoodlesramen.actioncenter.plex.cache.PlexSnapshot
 import com.phonoodlesramen.actioncenter.profiles.ActiveProfile
@@ -232,6 +234,10 @@ class HomeViewModel(
     private val recentApps: RecentApps = RecentApps.None,
     /** The YouTube TV channels opened here, and the visit forgotten. */
     private val tvChannels: TvChannelStore = TvChannelStore.None,
+    /** Up Next › Mark as watched, in Plex for the profile on now. */
+    private val watched: WatchedMarker = WatchedMarker.None,
+    /** A Plex sync soon, starting after now: after Mark as watched, for the show's next episode. */
+    private val syncSoon: () -> Unit = {},
 ) : ViewModel() {
     private val now = MutableStateFlow(LocalDateTime.now(clock))
     private val apps = MutableStateFlow<List<LaunchableApp>>(emptyList())
@@ -239,6 +245,9 @@ class HomeViewModel(
     private val pickState = MutableStateFlow(PickState())
     private val lensCursor = MutableStateFlow(LensCursor())
     private val lastVisit = MutableStateFlow<AppVisit?>(null)
+
+    /** Titles marked watched here, off Up Next until a sync settles them ([WatchedMarks]). */
+    private val marks = MutableStateFlow<List<WatchedMark>>(emptyList())
 
     /** What the lens card showed, newest last, for Back (L3). Cleared with the card (a profile switch). */
     private val lensHistory = ArrayDeque<LensCursor>()
@@ -256,8 +265,11 @@ class HomeViewModel(
             combine(plexLink, plexSignIn, plexSync, Updating.shown(plexSyncing)) { link, signIn, sync, updating ->
                 PlexHome(link, signIn, sync.offline, sync.failure, sync.lastSuccessMillis, sync.lastAttemptMillis, updating = updating && link.linked)
             },
-            combine(plexSnapshots(now.map { it.toLocalDate() }), appUsage.counts, people(), ::Triple),
-        ) { picks, cursor, weatherState, plex, (snapshot, usage, people) -> Extras(picks, cursor, weatherState, plex, snapshot, usage, people) },
+            combine(plexSnapshots(now.map { it.toLocalDate() }), appUsage.counts, people(), marks, plexSyncing, ::Cards),
+        ) { picks, cursor, weatherState, plex, cards ->
+            val snapshot = WatchedMarks.hide(cards.snapshot, cards.marks, cards.people.first.id, plex.lastSyncMillis, cards.syncing)
+            Extras(picks, cursor, weatherState, plex, snapshot, cards.usage, cards.people)
+        },
     ) { settings, time, installed, stock, extras ->
         homeUiState(
             settings, time, installed, stock, extras.picks, extras.cursor, extras.weather, time.millis(), extras.plex, extras.snapshot,
@@ -304,6 +316,14 @@ class HomeViewModel(
     fun tunedTv(channel: TunedChannel) = background { tvChannels.tuned(channel) }
 
     private fun LocalDateTime.millis() = atZone(clock.zone).toInstant().toEpochMilli()
+
+    private data class Cards(
+        val snapshot: PlexSnapshot?,
+        val usage: UsageCounts,
+        val people: Pair<ActiveProfile, List<ActiveProfile>>,
+        val marks: List<WatchedMark>,
+        val syncing: Boolean,
+    )
 
     private data class Extras(
         val picks: PickState,
@@ -388,6 +408,23 @@ class HomeViewModel(
 
     /** Up Next › Remove from Up Next (S10): until you play it again, and it counts as abandoned. */
     fun removeFromUpNext(item: UpNextItem) = record(item.titleKey, FeedbackKind.UP_NEXT_REMOVED)
+
+    /**
+     * Up Next › Mark as watched: the title leaves Up Next at once, and Plex marks it watched
+     * for the profile's Plex user ([com.phonoodlesramen.actioncenter.plex.MarkWatched]). If
+     * Plex doesn't take it, it comes back. Once it has, a sync follows, which brings the
+     * show's next episode. [done] hears how it went. Sample content is never sent.
+     */
+    fun markWatched(item: UpNextItem, done: (MarkOutcome) -> Unit = {}) {
+        if (currentContent()?.fromPlex != true) return
+        val mark = WatchedMark(state.value.profile.id, item.id, clock.millis())
+        marks.update { it + mark }
+        viewModelScope.launch {
+            val outcome = withContext(io) { watched.mark(item.id) }
+            if (outcome == MarkOutcome.MARKED) syncSoon() else marks.update { it - mark }
+            done(outcome)
+        }
+    }
 
     /** Quick Watch › Hide from Quick Watch (S10): for 30 days. */
     fun hideFromQuickWatch(item: QuickItem) = record(item.titleKey, FeedbackKind.QUICK_WATCH_HIDDEN)

@@ -74,6 +74,7 @@ import com.phonoodlesramen.actioncenter.plex.PlexSession
 import com.phonoodlesramen.actioncenter.plex.PlexStore
 import com.phonoodlesramen.actioncenter.plex.PlexSyncStatus
 import com.phonoodlesramen.actioncenter.plex.PlexTv
+import com.phonoodlesramen.actioncenter.plex.MarkWatched
 import com.phonoodlesramen.actioncenter.plex.PlexWatchState
 import com.phonoodlesramen.actioncenter.plex.SHIELD_PLEX_DEVICE
 import com.phonoodlesramen.actioncenter.plex.ServerAccess
@@ -359,6 +360,12 @@ class AppContainer(
         ProfileViewers(profileStore.currentId, profileStore.kids, kidTokens, plexStore.access, account = { plexStore.link.first().account })
     }
 
+    /** Plex's watched mark and resume point, for the profile's Plex user. A write that outlasts its call gives up after 10 s. */
+    private val plexWatchState by lazy { PlexWatchState(http.newBuilder().callTimeout(10, TimeUnit.SECONDS).build(), plexHeaders) }
+
+    /** Up Next › Mark as watched: watched in Plex for the profile on now's Plex user (K3). */
+    val markWatched by lazy { MarkWatched(plexViewers, plexWatchState, log = { Log.i(PLEX_LOG_TAG, it) }) }
+
     /**
      * The guide's writes to Plex (Phase 11, amending G6): watched at the credits (Settings ›
      * Plex › Count guide viewing in Plex) and a branch's resume point. A write that outlasts
@@ -367,7 +374,7 @@ class AppContainer(
     val guidePlexWrites by lazy {
         GuidePlexWrites(
             plexViewers,
-            PlexWatchState(http.newBuilder().callTimeout(10, TimeUnit.SECONDS).build(), plexHeaders),
+            plexWatchState,
             counting = { settings.settings.first().countGuideViewing },
             scope = appScope,
             log = { Log.i(PlaybackCheck.LOG_TAG, it) },
@@ -820,6 +827,9 @@ class AppContainer(
         nfl = nfl.view,
         recentApps = recentApps,
         tvChannels = tvChannels,
+        watched = markWatched,
+        // After Mark as watched: a sync that starts now, so the show's next episode comes up.
+        syncSoon = { plexSchedule.refreshNow(replace = true) },
     )
 
     private companion object {

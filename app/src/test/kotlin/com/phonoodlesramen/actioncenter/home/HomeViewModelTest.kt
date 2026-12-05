@@ -13,10 +13,12 @@ import com.phonoodlesramen.actioncenter.player.MemorySpots
 import com.phonoodlesramen.actioncenter.player.SavedSpot
 import com.phonoodlesramen.actioncenter.plex.ConnectionKind
 import com.phonoodlesramen.actioncenter.plex.LinkedServer
+import com.phonoodlesramen.actioncenter.plex.MarkOutcome
 import com.phonoodlesramen.actioncenter.plex.PlexAccount
 import com.phonoodlesramen.actioncenter.plex.PlexLink
 import com.phonoodlesramen.actioncenter.plex.PlexSignIn
 import com.phonoodlesramen.actioncenter.plex.PlexSyncStatus
+import com.phonoodlesramen.actioncenter.plex.WatchedMarker
 import com.phonoodlesramen.actioncenter.plex.cache.ContinueEntity
 import com.phonoodlesramen.actioncenter.plex.cache.ItemEntity
 import com.phonoodlesramen.actioncenter.plex.cache.PlexSnapshot
@@ -611,6 +613,103 @@ class HomeViewModelTest {
             ),
             feedback.recorded,
         )
+    }
+
+    /** What Mark as watched sent to Plex, and what it answers. */
+    private class FakeMarker(var answer: MarkOutcome = MarkOutcome.MARKED) : WatchedMarker {
+        val marked = mutableListOf<String>()
+
+        override suspend fun mark(ratingKey: String): MarkOutcome {
+            marked += ratingKey
+            return answer
+        }
+    }
+
+    private fun TestScope.markingViewModel(
+        marker: FakeMarker,
+        syncs: MutableList<Unit>,
+        sync: Flow<PlexSyncStatus> = flowOf(PlexSyncStatus()),
+        syncing: Flow<Boolean> = flowOf(false),
+    ) = HomeViewModel(
+        settings(), FakeSystem(), TestClock(mondayEvening), io = dispatcher,
+        plexLink = flowOf(linked), plexSync = sync, plexSyncing = syncing, plexSnapshots = { flowOf(engineRan) },
+        watched = marker, syncSoon = { syncs += Unit },
+    ).also { settle() }
+
+    @Test
+    fun `Mark as watched takes the title off Up Next at once, marks it in Plex, and asks for a sync`() = runTest(dispatcher) {
+        val marker = FakeMarker()
+        val syncs = mutableListOf<Unit>()
+        val vm = markingViewModel(marker, syncs)
+        val up = vm.state.value.content!!.upNext.single()
+        val heard = mutableListOf<MarkOutcome>()
+
+        vm.markWatched(up) { heard += it }
+        settle()
+
+        assertEquals(emptyList<Any>(), vm.state.value.content!!.upNext)
+        assertEquals(listOf("x1"), marker.marked)
+        assertEquals(listOf(MarkOutcome.MARKED), heard)
+        assertEquals("a sync, for the show's next episode", 1, syncs.size)
+    }
+
+    @Test
+    fun `if Plex doesn't take it, the title comes back and nothing syncs`() = runTest(dispatcher) {
+        val marker = FakeMarker(MarkOutcome.FAILED)
+        val syncs = mutableListOf<Unit>()
+        val vm = markingViewModel(marker, syncs)
+        val heard = mutableListOf<MarkOutcome>()
+
+        vm.markWatched(vm.state.value.content!!.upNext.single()) { heard += it }
+        settle()
+
+        assertEquals(listOf("x1"), vm.state.value.content!!.upNext.map { it.id })
+        assertEquals(listOf(MarkOutcome.FAILED), heard)
+        assertTrue(syncs.isEmpty())
+    }
+
+    @Test
+    fun `a mark holds until a sync that started after it has finished, and then the cache has the say`() = runTest(dispatcher) {
+        val marked = mondayEvening.toEpochMilli()
+        val sync = MutableStateFlow(PlexSyncStatus(lastSuccessMillis = marked - 60_000))
+        val syncing = MutableStateFlow(false)
+        val vm = markingViewModel(FakeMarker(), mutableListOf(), sync, syncing)
+
+        vm.markWatched(vm.state.value.content!!.upNext.single())
+        settle()
+        assertTrue(vm.state.value.content!!.upNext.isEmpty())
+
+        // A sync that started before the mark knows nothing of it.
+        sync.value = PlexSyncStatus(lastSuccessMillis = marked - 1)
+        settle()
+        assertTrue(vm.state.value.content!!.upNext.isEmpty())
+
+        // One that started after it, while it (or the kids' part after it) still runs.
+        syncing.value = true
+        sync.value = PlexSyncStatus(lastSuccessMillis = marked + 1_000)
+        settle()
+        assertTrue(vm.state.value.content!!.upNext.isEmpty())
+
+        // Done: the cache is Plex's word. This one still lists the title (watched partway
+        // again, say), so it's back.
+        syncing.value = false
+        settle()
+        assertEquals(listOf("x1"), vm.state.value.content!!.upNext.map { it.id })
+    }
+
+    @Test
+    fun `sample content is never marked`() = runTest(dispatcher) {
+        val settings = settings()
+        settings.setShowSampleContent(true)
+        val marker = FakeMarker()
+        val vm = HomeViewModel(settings, FakeSystem(), TestClock(mondayEvening), io = dispatcher, watched = marker).also { settle() }
+        val up = vm.state.value.content!!.upNext.first()
+
+        vm.markWatched(up)
+        settle()
+
+        assertTrue(marker.marked.isEmpty())
+        assertEquals(up, vm.state.value.content!!.upNext.first())
     }
 
     @Test

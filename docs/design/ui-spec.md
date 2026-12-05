@@ -125,6 +125,9 @@ your library and it lands on a title, loaded a little toward what you've never s
 of its home stadium in its city at dusk, the two meeting in a fade before kickoff and a zig-zag
 once it's on; once it's over, the loser's city goes dark (§4 The NFL, Two cities).
 
+**Mark as watched (12/05/2026)**: Up Next's quick action marks the title watched in Plex, for
+whoever's watching, and the card makes way for the show's next episode (§4 Up Next).
+
 The prototype shows the Phase 1 layout.
 
 **Tags:** [REQ] brief requirement · [U*n*] UI decision · [PROP] proposal, not settled
@@ -514,6 +517,20 @@ Was Throwback. One title at a time, seen through a lens.
   leaves. Coming back to the home syncs Plex once the cache is a minute old, in the
   background, so what you just finished is gone without waiting for the 30-minute sync.
 - OK resumes.
+- **Mark as watched** (12/05/2026; quick actions, `plex/MarkWatched.kt`,
+  `home/WatchedMarks.kt`): Plex's own watched mark, `PUT /:/scrobble`, for the profile's
+  Plex user (K3), as the guide's watched count is (§ Guide viewing in Plex). The title
+  leaves Continue Watching in every Plex app, and its show moves on to the next episode.
+  - The card goes at once, and focus moves on as for Remove from Up Next. "Avatar: The Last
+    Airbender S1E8 is marked watched in Plex".
+  - A sync starts at once, so the show's next episode comes up. Until a sync that started
+    after the mark has finished (the kids' part too), the card stays off Up Next, though
+    the cache still lists it; from then on the cache is Plex's word.
+  - If Plex doesn't take it, the card comes back: "Couldn't mark … watched: Plex didn't
+    answer. Try again in a moment.", or "… link Plex again in Settings › Plex" for a token
+    Plex no longer takes. A kid without a Plex user sends nothing.
+  - Count guide viewing in Plex doesn't apply: it's the viewer's own choice. Sample content
+    is never sent.
 - Kids: two stills (about 240×135 dp), with time left as a chip on the still.
 
 ### Rows below the dashboard [L5, L10, G20]
@@ -1638,13 +1655,14 @@ dock, with the dashboard a press away as a sheet. Before there's a pick, it's th
 | On | Actions |
 |---|---|
 | Hero | Play, Why this pick? (the reason and its evidence), Start from the beginning, More like this (the lens card shows them, and focus goes there), Not tonight |
-| Up Next | Resume, Start this episode over, Go to show in Plezy, Mark as watched, Remove from Up Next (S10: until you play it again; focus goes to Play) |
+| Up Next | Resume, Start this episode over, Go to show in Plezy, Mark as watched (in Plex; focus goes to Play), Remove from Up Next (S10: until you play it again; focus goes to Play) |
 | Quick Watch | Play, Details, Hide from Quick Watch (S10: for 30 days; focus goes to Play) |
 | Lens card | Watch (again), Details, Another lens (not while shuffling, Phase 14; a kid's keeps it), Don't show this (S10: off that lens for 6 months; the card moves on, and Back skips it) |
 
-The Phase 3 actions stay on the launcher: none of them writes to Plex (S10). Start from
-the beginning, Details, Start this episode over, Go to show in Plezy and Mark as watched
-still say "Not yet".
+The Phase 3 actions stay on the launcher: none of them writes to Plex (S10). Mark as
+watched does, by what it is: Plex's watched mark for the profile's Plex user (§ Up Next).
+Start from the beginning, Details, Start this episode over and Go to show in Plezy still
+say "Not yet".
 | App | Open, Hide from launchpad, Choose art, App info |
 | Live: guide channel | Tune in, Full guide (on this channel), Add to favorites or Remove from favorites, Move (a favorite, with another in the row; Phase 13), Why it's off air (only when it is) |
 | Live: network | Watch, Where this button comes from |

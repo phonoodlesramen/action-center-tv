@@ -66,6 +66,7 @@ import com.phonoodlesramen.actioncenter.player.ExoProbePlayer
 import com.phonoodlesramen.actioncenter.player.GuidePlayerActivity
 import com.phonoodlesramen.actioncenter.player.PlaybackCheck
 import com.phonoodlesramen.actioncenter.player.SavedSpot
+import com.phonoodlesramen.actioncenter.plex.MarkOutcome
 import com.phonoodlesramen.actioncenter.profiles.ActiveProfile
 import com.phonoodlesramen.actioncenter.safety.StartupMode
 import com.phonoodlesramen.actioncenter.safety.summary
@@ -737,6 +738,21 @@ class HomeActivity : ComponentActivity() {
             say("${item.title} is off Up Next until you play it again")
         }
 
+        override fun markWatched(item: UpNextItem) {
+            if (viewModel.state.value.content?.fromPlex != true) return say(SAMPLE_CANT_MARK)
+            val name = if (EPISODE.matches(item.episode)) "${item.title} ${item.episode}" else item.title
+            viewModel.markWatched(item) { outcome ->
+                say(
+                    when (outcome) {
+                        MarkOutcome.MARKED -> "$name is marked watched in Plex"
+                        MarkOutcome.NO_PLEX_USER -> "There's no Plex user on this profile to mark it for"
+                        MarkOutcome.SIGNED_OUT -> "Couldn't mark $name watched: link Plex again in Settings › Plex"
+                        MarkOutcome.FAILED -> "Couldn't mark $name watched: Plex didn't answer. Try again in a moment."
+                    },
+                )
+            }
+        }
+
         override fun hideFromQuickWatch(item: QuickItem) {
             viewModel.hideFromQuickWatch(item)
             say("${item.title} is hidden from Quick Watch for 30 days")
@@ -1177,6 +1193,10 @@ class HomeActivity : ComponentActivity() {
         const val SAVED_GUIDE_AT = "guide_at"
         const val SAVED_DETAILS = "details"
         const val SAMPLE_CANT_PLAY = "Sample content can't play: it's made up for design review"
+        const val SAMPLE_CANT_MARK = "Sample content can't be marked watched: it's made up for design review"
+
+        /** An Up Next card's episode label ("S4E2"), as opposed to a movie's year. */
+        val EPISODE = Regex("S\\d+E\\d+")
         const val URI_GRANTS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
             Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
     }

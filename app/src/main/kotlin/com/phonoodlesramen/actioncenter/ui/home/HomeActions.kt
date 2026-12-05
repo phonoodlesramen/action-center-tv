@@ -84,6 +84,9 @@ interface HomeActions {
     /** Up Next › Remove from Up Next (S10): until you play it again. Plex is unchanged. */
     fun removeFromUpNext(item: UpNextItem) {}
 
+    /** Up Next › Mark as watched: watched in Plex for the profile's Plex user, and off Up Next. */
+    fun markWatched(item: UpNextItem) {}
+
     /** Quick Watch › Hide from Quick Watch (S10): for 30 days. */
     fun hideFromQuickWatch(item: QuickItem) {}
 
